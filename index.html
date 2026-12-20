@@ -76,7 +76,7 @@
     <footer>Comments are public and may be visible to anyone who visits this page.</footer>
   </main>
 <script>
-  const API = 'https://meme-comment-wall-api.luisandreagan.workers.dev/api/comments'; // Replace with your deployed Worker URL
+  const API = 'https://meme-comment-wall-api.luisandreagan.workers.dev/api/comments';
   const form = document.querySelector('#comment-form');
   const list = document.querySelector('#comment-list');
   const count = document.querySelector('#count');
@@ -85,7 +85,7 @@
   let knownIds = '';
 
   function renderComments(items) {
-    const signature = items.map(x => x.id).join(',');
+    const signature = items.map(x => `${x.id}:${x.admin_reply || ''}:${x.replied_at || ''}`).join('|');
     if (signature === knownIds) return;
     knownIds = signature;
     count.textContent = `${items.length} ${items.length === 1 ? 'comment' : 'comments'}`;
@@ -99,7 +99,16 @@
       const name = document.createElement('span'); name.className = 'comment-name'; name.textContent = item.name || 'Anonymous';
       const date = document.createElement('time'); date.dateTime = item.created_at; date.textContent = new Date(item.created_at).toLocaleString();
       const body = document.createElement('p'); body.className = 'comment-body'; body.textContent = item.comment;
-      meta.append(name, date); article.append(meta, body); list.append(article);
+      meta.append(name, date); article.append(meta, body);
+      if (item.admin_reply) {
+        const reply = document.createElement('div'); reply.className = 'admin-reply';
+        reply.style.cssText = 'margin-top:14px;padding:12px 14px;border-left:3px solid #c3a8ff;background:#24202b;border-radius:0 10px 10px 0;';
+        const label = document.createElement('strong'); label.textContent = 'Admin reply';
+        const replyText = document.createElement('p'); replyText.className = 'comment-body'; replyText.style.marginTop = '6px'; replyText.textContent = item.admin_reply;
+        const replyTime = document.createElement('time'); replyTime.style.display = 'block'; replyTime.style.marginTop = '8px'; replyTime.textContent = item.replied_at ? new Date(item.replied_at).toLocaleString() : '';
+        reply.append(label, replyText, replyTime); article.append(reply);
+      }
+      list.append(article);
     }
   }
   async function loadComments() {
