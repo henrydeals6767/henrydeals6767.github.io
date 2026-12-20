@@ -1,54 +1,129 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
+  <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#000000">
-  <title>GIF</title>
+  <meta name="theme-color" content="#101014">
+  <title>The Meme Wall</title>
   <style>
-    * { box-sizing: border-box; }
-    html, body {
-      width: 100%;
-      height: 100%;
-      margin: 0;
-      overflow: hidden;
-      background: #000;
-    }
-    main {
-      width: 100%;
-      height: 100%;
-      display: grid;
-      place-items: center;
-      background: #000;
-    }
-    .gif-frame {
-      position: relative;
-      width: 100vw;
-      height: 100vh;
-      overflow: hidden;
-    }
-    .gif-frame iframe {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      border: 0;
-    }
-    @media (min-aspect-ratio: 1/1) {
-      .gif-frame { width: 100vw; height: 100vh; }
-    }
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#101014; color:#f6f6f7; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:radial-gradient(ellipse at top,#24202a 0,#101014 48rem); }
+    main { width:min(920px,100%); margin:0 auto; padding:28px 20px 64px; }
+    header { text-align:center; padding:12px 0 22px; }
+    h1 { margin:0; font-size:clamp(2rem,6vw,3.6rem); letter-spacing:-.055em; }
+    .sub { color:#aaa8b2; margin:9px 0 0; }
+    .meme-wrap { width:min(620px,100%); margin:0 auto 38px; overflow:hidden; border:1px solid #393640; border-radius:22px; background:#08080a; box-shadow:0 24px 80px #0008; }
+    .meme-ratio { position:relative; width:100%; aspect-ratio:1; }
+    .meme-ratio iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+    .comments { width:min(700px,100%); margin:0 auto; }
+    .section-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; border-bottom:1px solid #35323b; padding-bottom:14px; }
+    h2 { margin:0; font-size:1.45rem; }
+    #count { color:#9995a1; font-size:.9rem; }
+    form { margin:20px 0 28px; padding:18px; border:1px solid #393640; border-radius:16px; background:#1a181f; }
+    .fields { display:grid; grid-template-columns: minmax(0,1fr) 2fr; gap:12px; }
+    input, textarea { width:100%; border:1px solid #45414d; border-radius:10px; background:#111015; color:#fff; padding:13px 14px; font:inherit; outline:none; }
+    input:focus, textarea:focus { border-color:#b6a0ff; box-shadow:0 0 0 3px #9b7cff22; }
+    textarea { min-height:92px; resize:vertical; margin-top:12px; }
+    .form-bottom { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:12px; }
+    button { border:0; border-radius:10px; padding:12px 20px; background:#c3a8ff; color:#17121f; font-weight:750; font-size:.96rem; cursor:pointer; }
+    button:disabled { opacity:.55; cursor:wait; }
+    .hint, #status { color:#9995a1; font-size:.82rem; }
+    #status { min-height:1.2em; margin:0; }
+    .comment-list { display:grid; gap:12px; }
+    .comment { padding:16px 17px; background:#1a181f; border:1px solid #35323b; border-radius:14px; overflow-wrap:anywhere; }
+    .comment-meta { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
+    .comment-name { font-weight:700; }
+    time { color:#8f8b96; font-size:.78rem; white-space:nowrap; }
+    .comment-body { margin:0; color:#e4e1e9; line-height:1.55; white-space:pre-wrap; }
+    .empty { color:#9995a1; text-align:center; padding:28px 12px; border:1px dashed #45414d; border-radius:14px; }
+    .trap { position:absolute; left:-10000px; width:1px; height:1px; overflow:hidden; }
+    footer { text-align:center; color:#716d78; font-size:.78rem; margin-top:34px; }
+    @media (max-width:600px) { main{padding:18px 14px 44px} .fields{grid-template-columns:1fr} .form-bottom{align-items:flex-start; flex-direction:column-reverse} button{width:100%} }
   </style>
 </head>
 <body>
-  <main aria-label="Full-screen animated GIF">
-    <div class="gif-frame">
-      <iframe
-        src="https://giphy.com/embed/KtA4jZcY6GywpilCbv"
-        title="Animated GIF"
-        allow="fullscreen"
-        allowfullscreen>
-      </iframe>
-    </div>
+  <main>
+    <header>
+      <h1>The Meme Wall</h1>
+      <p class="sub">You saw it. You have thoughts. Leave them below.</p>
+    </header>
+
+    <section class="meme-wrap" aria-label="Featured meme GIF">
+      <div class="meme-ratio">
+        <iframe src="https://giphy.com/embed/KtA4jZcY6GywpilCbv" title="Featured GIPHY meme" allowfullscreen loading="eager"></iframe>
+      </div>
+    </section>
+
+    <section class="comments" aria-labelledby="comments-title">
+      <div class="section-head">
+        <h2 id="comments-title">Leave a comment</h2>
+        <span id="count">Loading comments…</span>
+      </div>
+      <form id="comment-form">
+        <div class="fields">
+          <label><span class="hint">Name (optional)</span><input name="name" maxlength="40" placeholder="Anonymous" autocomplete="nickname"></label>
+          <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+        </div>
+        <label><span class="hint">Your comment</span><textarea name="comment" maxlength="500" required placeholder="Say what you have to say…"></textarea></label>
+        <div class="form-bottom">
+          <p id="status" role="status" aria-live="polite">Be respectful. Comments are public.</p>
+          <button id="submit" type="submit">Post comment</button>
+        </div>
+      </form>
+      <div id="comment-list" class="comment-list" aria-live="polite"><div class="empty">Loading the conversation…</div></div>
+    </section>
+    <footer>Comments are public and may be visible to anyone who visits this page.</footer>
   </main>
+<script>
+  const API = 'https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev/api/comments'; // Replace with your deployed Worker URL
+  const form = document.querySelector('#comment-form');
+  const list = document.querySelector('#comment-list');
+  const count = document.querySelector('#count');
+  const status = document.querySelector('#status');
+  const submit = document.querySelector('#submit');
+  let knownIds = '';
+
+  function renderComments(items) {
+    const signature = items.map(x => x.id).join(',');
+    if (signature === knownIds) return;
+    knownIds = signature;
+    count.textContent = `${items.length} ${items.length === 1 ? 'comment' : 'comments'}`;
+    list.replaceChildren();
+    if (!items.length) {
+      const empty = document.createElement('div'); empty.className = 'empty'; empty.textContent = 'No comments yet. Be the first to say something.'; list.append(empty); return;
+    }
+    for (const item of items) {
+      const article = document.createElement('article'); article.className = 'comment';
+      const meta = document.createElement('div'); meta.className = 'comment-meta';
+      const name = document.createElement('span'); name.className = 'comment-name'; name.textContent = item.name || 'Anonymous';
+      const date = document.createElement('time'); date.dateTime = item.created_at; date.textContent = new Date(item.created_at).toLocaleString();
+      const body = document.createElement('p'); body.className = 'comment-body'; body.textContent = item.comment;
+      meta.append(name, date); article.append(meta, body); list.append(article);
+    }
+  }
+  async function loadComments() {
+    try {
+      const response = await fetch(API, { headers: { 'Accept': 'application/json' } });
+      if (!response.ok) throw new Error('Could not load comments.');
+      const data = await response.json(); renderComments(data.comments || []);
+    } catch (error) { if (!knownIds) list.innerHTML = '<div class="empty">Comments are temporarily unavailable. Please try again.</div>'; }
+  }
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const fields = new FormData(form);
+    const comment = String(fields.get('comment') || '').trim();
+    if (!comment) { status.textContent = 'Please write a comment first.'; return; }
+    submit.disabled = true; status.textContent = 'Posting…';
+    try {
+      const response = await fetch(API, { method:'POST', headers:{'Content-Type':'application/json','Accept':'application/json'}, body:JSON.stringify({ name:fields.get('name'), comment, website:fields.get('website') }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Could not post your comment.');
+      form.reset(); status.textContent = 'Your comment is live!'; knownIds = ''; await loadComments();
+    } catch (error) { status.textContent = error.message; }
+    finally { submit.disabled = false; }
+  });
+  loadComments(); setInterval(loadComments, 10000);
+</script>
 </body>
 </html>
