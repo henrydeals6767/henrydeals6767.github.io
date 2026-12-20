@@ -17,8 +17,13 @@ input,textarea{width:100%;border:1px solid #45414d;border-radius:10px;background
 textarea{min-height:100px;resize:vertical}button{border:0;border-radius:10px;padding:11px 16px;background:#c3a8ff;color:#17121f;font-weight:750;cursor:pointer}
 button:disabled{opacity:.55;cursor:wait}.danger{background:#ffb4b4}.secondary{background:#34303b;color:#f6f6f7}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
 .comment{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;margin:12px 0}.meta{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
-#status{min-height:1.2em;color:#c3a8ff;font-size:.9rem}.hidden{display:none!important}.top-actions{display:flex;gap:8px}
-@media(max-width:580px){header{align-items:flex-start;flex-direction:column}.top-actions,button{width:100%}.actions{flex-direction:column}}
+#status{min-height:1.2em;color:#c3a8ff;font-size:.9rem}.hidden{display:none!important}.top-actions{display:flex;gap:8px;flex-wrap:wrap}
+.bulk-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#1a181f;border:1px solid #393640;border-radius:14px;padding:14px 16px;margin-bottom:16px}
+.select-all{display:flex;align-items:center;gap:9px;color:#eee;font-weight:650;cursor:pointer}
+.select-all input,.comment-select{width:19px;height:19px;margin:0;accent-color:#c3a8ff;cursor:pointer}
+.comment-heading{display:flex;align-items:center;gap:12px}.comment-heading strong{font-size:1rem}
+.item.selected{border-color:#c3a8ff}.comment-select{flex:0 0 auto}.bulk-count{color:#c3a8ff;font-size:.88rem}
+@media(max-width:580px){header{align-items:flex-start;flex-direction:column}.top-actions,button{width:100%}.actions{flex-direction:column}.bulk-toolbar{align-items:stretch}.bulk-toolbar button{width:100%}}
 </style>
 </head>
 <body>
@@ -33,18 +38,26 @@ button:disabled{opacity:.55;cursor:wait}.danger{background:#ffb4b4}.secondary{ba
     </form>
     <p id="login-status" role="status"></p>
   </section>
+
   <section id="dashboard" class="hidden">
     <header>
       <div><h1>Comment management</h1><p class="sub" id="summary">Loading comments…</p></div>
       <div class="top-actions"><button class="secondary" id="refresh">Refresh</button><button class="secondary" id="logout">Log out</button></div>
     </header>
     <p id="status" role="status" aria-live="polite"></p>
+    <div class="bulk-toolbar">
+      <label class="select-all"><input type="checkbox" id="select-all"> Select all</label>
+      <span class="bulk-count" id="selected-count">0 selected</span>
+      <button class="danger" id="delete-selected" disabled>Delete selected</button>
+    </div>
     <div id="comments"></div>
   </section>
 </main>
+
 <script>
 const API = 'https://meme-comment-wall-api.luisandreagan.workers.dev/api';
 const TOKEN_KEY = 'meme_wall_admin_token';
+
 const loginPanel = document.querySelector('#login-panel');
 const dashboard = document.querySelector('#dashboard');
 const loginForm = document.querySelector('#login-form');
@@ -52,85 +65,244 @@ const loginStatus = document.querySelector('#login-status');
 const status = document.querySelector('#status');
 const list = document.querySelector('#comments');
 const summary = document.querySelector('#summary');
+const selectAll = document.querySelector('#select-all');
+const selectedCount = document.querySelector('#selected-count');
+const deleteSelected = document.querySelector('#delete-selected');
+
 let token = sessionStorage.getItem(TOKEN_KEY) || '';
+let selectedIds = new Set();
 
 function showDashboard(show) {
   loginPanel.classList.toggle('hidden', show);
   dashboard.classList.toggle('hidden', !show);
 }
+
 async function adminFetch(path, options={}) {
   const response = await fetch(API + path, {
     ...options,
-    headers: { 'Accept':'application/json', ...(options.headers || {}), 'Authorization':'Bearer ' + token }
+    headers: {
+      'Accept':'application/json',
+      ...(options.headers || {}),
+      'Authorization':'Bearer ' + token
+    }
   });
+
   const data = await response.json().catch(()=>({}));
+
   if (response.status === 401) {
-    sessionStorage.removeItem(TOKEN_KEY); token = ''; showDashboard(false);
+    sessionStorage.removeItem(TOKEN_KEY);
+    token = '';
+    showDashboard(false);
     throw new Error(data.error || 'Please sign in again.');
   }
+
   if (!response.ok) throw new Error(data.error || 'Request failed.');
   return data;
 }
+
 function make(tag, cls, text) {
   const el = document.createElement(tag);
   if (cls) el.className = cls;
   if (text !== undefined) el.textContent = text;
   return el;
 }
+
+function updateSelectionUI() {
+  const checkboxes = [...list.querySelectorAll('.comment-select')];
+  const total = checkboxes.length;
+  const count = selectedIds.size;
+
+  selectedCount.textContent = `${count} selected`;
+  deleteSelected.disabled = count === 0;
+  selectAll.checked = total > 0 && count === total;
+  selectAll.indeterminate = count > 0 && count < total;
+
+  checkboxes.forEach(box => {
+    box.closest('.item').classList.toggle('selected', box.checked);
+  });
+}
+
 async function loadComments() {
   status.textContent = 'Loading…';
+  selectedIds.clear();
+  list.replaceChildren();
+  updateSelectionUI();
+
   try {
     const data = await adminFetch('/admin/comments');
     const items = data.comments || [];
+
     summary.textContent = `${items.length} comments · newest first`;
-    list.replaceChildren();
-    if (!items.length) list.append(make('div','item muted','No comments to manage yet.'));
+
+    if (!items.length) {
+      list.append(make('div','item muted','No comments to manage yet.'));
+      status.textContent = '';
+      updateSelectionUI();
+      return;
+    }
+
     for (const item of items) {
       const card = make('article','item');
+      card.dataset.commentId = String(item.id);
+
       const meta = make('div','meta');
-      meta.append(make('strong','',item.name || 'Anonymous'), make('time','',new Date(item.created_at).toLocaleString()));
+      const heading = make('div','comment-heading');
+
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.className = 'comment-select';
+      checkbox.setAttribute('aria-label',`Select comment #${item.id}`);
+
+      checkbox.addEventListener('change',()=>{
+        if (checkbox.checked) selectedIds.add(Number(item.id));
+        else selectedIds.delete(Number(item.id));
+        updateSelectionUI();
+      });
+
+      heading.append(checkbox,make('strong','',item.name || 'Anonymous'));
+      meta.append(heading,make('time','',new Date(item.created_at).toLocaleString()));
+
       const body = make('p','comment',item.comment);
       const replyLabel = make('label','muted','Reply as admin');
-      const reply = document.createElement('textarea'); reply.value = item.admin_reply || ''; reply.maxLength = 1000;
+
+      const reply = document.createElement('textarea');
+      reply.value = item.admin_reply || '';
+      reply.maxLength = 1000;
       reply.setAttribute('aria-label','Admin reply');
-      const replyMeta = item.replied_at ? make('p','meta','Last replied: '+new Date(item.replied_at).toLocaleString()) : null;
+
+      const replyMeta = item.replied_at
+        ? make('p','meta','Last replied: '+new Date(item.replied_at).toLocaleString())
+        : null;
+
       const actions = make('div','actions');
       const save = make('button','',item.admin_reply ? 'Update reply' : 'Post reply');
-      save.addEventListener('click', async()=>{
-        save.disabled = true; status.textContent = 'Saving reply…';
-        try { await adminFetch(`/admin/comments/${item.id}/reply`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reply:reply.value})}); status.textContent='Reply published.'; await loadComments(); }
-        catch(e){status.textContent=e.message;} finally{save.disabled=false;}
+
+      save.addEventListener('click',async()=>{
+        save.disabled = true;
+        status.textContent = 'Saving reply…';
+        try {
+          await adminFetch(`/admin/comments/${item.id}/reply`,{
+            method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({reply:reply.value})
+          });
+          status.textContent = 'Reply published.';
+          await loadComments();
+        } catch(e) {
+          status.textContent = e.message;
+        } finally {
+          save.disabled = false;
+        }
       });
+
       const del = make('button','danger','Delete comment');
-      del.addEventListener('click', async()=>{
+      del.addEventListener('click',async()=>{
         if (!confirm(`Permanently delete comment #${item.id}?`)) return;
         del.disabled = true;
-        try { await adminFetch(`/admin/comments/${item.id}`,{method:'DELETE'}); status.textContent='Comment deleted.'; await loadComments(); }
-        catch(e){status.textContent=e.message;} finally{del.disabled=false;}
+        try {
+          await adminFetch(`/admin/comments/${item.id}`,{method:'DELETE'});
+          status.textContent = 'Comment deleted.';
+          await loadComments();
+        } catch(e) {
+          status.textContent = e.message;
+        } finally {
+          del.disabled = false;
+        }
       });
+
       actions.append(save,del);
       card.append(meta,body,replyLabel,reply);
-      if(replyMeta) card.append(replyMeta);
-      card.append(actions); list.append(card);
+      if (replyMeta) card.append(replyMeta);
+      card.append(actions);
+      list.append(card);
     }
+
     status.textContent = '';
-  } catch(e) { status.textContent = e.message; }
+    updateSelectionUI();
+  } catch(e) {
+    status.textContent = e.message;
+  }
 }
+
+selectAll.addEventListener('change',()=>{
+  const checkboxes = list.querySelectorAll('.comment-select');
+  checkboxes.forEach(box=>{
+    box.checked = selectAll.checked;
+    const id = Number(box.closest('.item')?.dataset.commentId);
+    if (!id) return;
+    if (box.checked) selectedIds.add(id);
+    else selectedIds.delete(id);
+  });
+  updateSelectionUI();
+});
+
+deleteSelected.addEventListener('click',async()=>{
+  const ids = [...selectedIds];
+  if (!ids.length) return;
+
+  if (!confirm(`Permanently delete ${ids.length} selected comment(s)? This cannot be undone.`)) return;
+
+  deleteSelected.disabled = true;
+  status.textContent = `Deleting ${ids.length} comments…`;
+
+  try {
+    const result = await adminFetch('/admin/comments/bulk',{
+      method:'DELETE',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({ids})
+    });
+    status.textContent = `${result.deleted ?? ids.length} comments deleted.`;
+    await loadComments();
+  } catch(e) {
+    status.textContent = e.message;
+  } finally {
+    updateSelectionUI();
+  }
+});
+
 loginForm.addEventListener('submit',async e=>{
   e.preventDefault();
-  const button=document.querySelector('#login-button'); button.disabled=true; loginStatus.textContent='Signing in…';
-  try{
-    const response=await fetch(API+'/admin/login',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({password:document.querySelector('#password').value})});
-    const data=await response.json().catch(()=>({}));
-    if(!response.ok) throw new Error(data.error||'Login failed.');
-    token=data.token; sessionStorage.setItem(TOKEN_KEY,token); document.querySelector('#password').value='';
-    showDashboard(true); await loadComments();
-  }catch(e){loginStatus.textContent=e.message;}
-  finally{button.disabled=false;}
+  const button = document.querySelector('#login-button');
+  button.disabled = true;
+  loginStatus.textContent = 'Signing in…';
+
+  try {
+    const response = await fetch(API+'/admin/login',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body:JSON.stringify({password:document.querySelector('#password').value})
+    });
+    const data = await response.json().catch(()=>({}));
+    if (!response.ok) throw new Error(data.error || 'Login failed.');
+
+    token = data.token;
+    sessionStorage.setItem(TOKEN_KEY,token);
+    document.querySelector('#password').value = '';
+    showDashboard(true);
+    await loadComments();
+  } catch(e) {
+    loginStatus.textContent = e.message;
+  } finally {
+    button.disabled = false;
+  }
 });
+
 document.querySelector('#refresh').addEventListener('click',loadComments);
-document.querySelector('#logout').addEventListener('click',()=>{sessionStorage.removeItem(TOKEN_KEY);token='';showDashboard(false);loginStatus.textContent='You have been logged out.';});
-if(token){showDashboard(true);loadComments();}else showDashboard(false);
+
+document.querySelector('#logout').addEventListener('click',()=>{
+  sessionStorage.removeItem(TOKEN_KEY);
+  token = '';
+  selectedIds.clear();
+  showDashboard(false);
+  loginStatus.textContent = 'You have been logged out.';
+});
+
+if (token) {
+  showDashboard(true);
+  loadComments();
+} else {
+  showDashboard(false);
+}
 </script>
 </body>
 </html>
